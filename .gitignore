@@ -1,0 +1,17 @@
+# Environment files
+.env*
+!.env.example
+
+# Laravel dependencies
+/vendor
+/node_modules
+
+# Laravel generated files
+/public/build
+/public/hot
+/public/storage
+/storage/*.key
+/storage/pail
+
+# Vercel
+/.vercel
