@@ -6,7 +6,6 @@ use App\Models\TapRecord;
 use App\Models\TappingPlot;
 use App\Models\QuareSchedule;
 use App\Models\ProductionTarget;
-use App\Models\MonitoringNote;
 use App\Models\RubberMovement;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -16,168 +15,129 @@ class DashboardController extends Controller
     public function __invoke(Request $request)
     {
         $u = $request->user();
+        $now = now();
+        $year = $now->year;
+        $month = $now->month;
 
-        $month = now()->month;
-        $year = now()->year;
+        $yearStart = $now->copy()->startOfYear();
+        $nextYearStart = $yearStart->copy()->addYear();
+        $monthStart = $now->copy()->startOfMonth();
+        $nextMonthStart = $monthStart->copy()->addMonth();
 
-        // =====================================
-        // 1. FILTER DATA BERDASARKAN HAK AKSES
-        // =====================================
+        // Batasi data petak sesuai hak akses pengguna.
+        $plotQuery = TappingPlot::query();
 
-        $pq = TappingPlot::query();
-
-        if (!$u->isAsper()) {
-            $pq->where('rph', $u->rph)
-               ->where('bkph', $u->bkph);
+        if (! $u->isAsper()) {
+            $plotQuery->where('rph', $u->rph)
+                ->where('bkph', $u->bkph);
 
             if ($u->isAdminWilayah()) {
-                $pq->where('wilayah', $u->wilayah);
+                $plotQuery->where('wilayah', $u->wilayah);
             }
         }
 
-        $plots = (clone $pq)
-            ->where('is_active', true)
-            ->count();
+        $activePlotQuery = (clone $plotQuery)->where('is_active', true);
 
-        $trees = (clone $pq)
-            ->where('is_active', true)
-            ->sum('tree_count');
+        $plots = (clone $activePlotQuery)->count();
+        $trees = (clone $activePlotQuery)->sum('tree_count');
+        $plotIds = (clone $plotQuery)->select('id')->pluck('id');
 
-        $plotIds = (clone $pq)->pluck('id');
+        // Ambil realisasi setahun sekali, lalu kelompokkan per bulan.
+        // Rentang tanggal lebih ramah indeks daripada YEAR()/MONTH() pada kolom.
+        $actualByMonth = array_fill(1, 12, 0.0);
 
-        // =====================================
-        // 2. REALISASI PRODUKSI BULAN BERJALAN
-        // =====================================
+        $actualRows = TapRecord::query()
+            ->whereIn('plot_id', $plotIds)
+            ->where('tapped_at', '>=', $yearStart->toDateString())
+            ->where('tapped_at', '<', $nextYearStart->toDateString())
+            ->selectRaw('MONTH(tapped_at) as month_number, SUM(volume_kg) as total_volume')
+            ->groupByRaw('MONTH(tapped_at)')
+            ->get();
 
-        $realization = TapRecord::whereIn('plot_id', $plotIds)
-            ->whereYear('tapped_at', $year)
-            ->whereMonth('tapped_at', $month)
-            ->sum('volume_kg');
-
-        // =====================================
-        // 3. TARGET PRODUKSI
-        // =====================================
-
-        $tq = ProductionTarget::where('year', $year)
-            ->where('month', $month);
-
-        if (!$u->isAsper()) {
-            $tq->where('rph', $u->rph)
-               ->where('bkph', $u->bkph);
+        foreach ($actualRows as $row) {
+            $actualByMonth[(int) $row->month_number] = (float) $row->total_volume;
         }
 
-        $target = $tq->sum('target_kg');
+        $actual = [];
+        $labels = [];
 
-        // =====================================
-        // 4. TRANSAKSI PEMULUNGAN TERBARU
-        // =====================================
+        for ($m = 1; $m <= 12; $m++) {
+            $labels[] = Carbon::create($year, $m, 1)->translatedFormat('M');
+            $actual[] = $actualByMonth[$m];
+        }
 
+        $realization = $actualByMonth[$month];
+
+        // Ambil seluruh target tahun berjalan dalam satu query.
+        $targetQuery = ProductionTarget::query()->where('year', $year);
+
+        if (! $u->isAsper()) {
+            $targetQuery->where('rph', $u->rph)
+                ->where('bkph', $u->bkph);
+        }
+
+        $targetByMonth = array_fill(1, 12, 0.0);
+
+        foreach ($targetQuery->get(['month', 'target_kg']) as $row) {
+            $targetByMonth[(int) $row->month] = (float) $row->target_kg;
+        }
+
+        $targets = [];
+        for ($m = 1; $m <= 12; $m++) {
+            $targets[] = $targetByMonth[$m];
+        }
+
+        $target = $targetByMonth[$month];
+
+        // Data pemulungan bulan berjalan.
         $recent = TapRecord::with('plot')
             ->whereIn('plot_id', $plotIds)
-            ->whereYear('tapped_at', $year)
-            ->whereMonth('tapped_at', $month)
+            ->where('tapped_at', '>=', $monthStart->toDateString())
+            ->where('tapped_at', '<', $nextMonthStart->toDateString())
             ->latest('tapped_at')
             ->take(8)
             ->get();
 
-        // =====================================
-        // 5. JADWAL QUARE BULAN BERJALAN
-        // =====================================
+        // Statistik jadwal quare dihitung sekaligus.
+        $scheduleQuery = QuareSchedule::query()
+            ->whereIn('plot_id', $plotIds)
+            ->where('scheduled_at', '>=', $monthStart->toDateString())
+            ->where('scheduled_at', '<', $nextMonthStart->toDateString());
 
-        $scheduleQuery = QuareSchedule::whereIn(
-            'plot_id',
-            $plotIds
-        )
-        ->whereYear('scheduled_at', $year)
-        ->whereMonth('scheduled_at', $month);
+        $scheduleStats = (clone $scheduleQuery)
+            ->selectRaw(
+                'COUNT(*) as total, SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as completed',
+                ['done']
+            )
+            ->first();
 
-        // Jumlah seluruh jadwal Quare
-        $scheduleTotal = (clone $scheduleQuery)->count();
+        $scheduleTotal = (int) ($scheduleStats->total ?? 0);
+        $scheduleCompleted = (int) ($scheduleStats->completed ?? 0);
 
-        // Jumlah jadwal yang sudah terlaksana
-        $scheduleCompleted = (clone $scheduleQuery)
-            ->where('status', 'done')
-            ->count();
-
-        // Daftar jadwal yang ditampilkan di dashboard
         $schedules = (clone $scheduleQuery)
             ->with('plot')
             ->orderBy('scheduled_at')
             ->take(6)
             ->get();
 
-        // =====================================
-        // 6. CATATAN MONITORING
-        // =====================================
-
-        $notesQuery = MonitoringNote::query();
-
-        if (!$u->isAsper()) {
-            $notesQuery->where('rph', $u->rph)
-                       ->where('bkph', $u->bkph);
-        }
-
-        $notes = $notesQuery
-            ->latest()
-            ->take(4)
-            ->get();
-
-        // =====================================
-        // 7. DATA GRAFIK TARGET VS REALISASI
-        // =====================================
-
-        $labels = [];
-        $actual = [];
-        $targets = [];
-
-        for ($m = 1; $m <= 12; $m++) {
-
-            $labels[] = Carbon::create($year, $m, 1)
-                ->translatedFormat('M');
-
-            // Realisasi bulanan
-            $actual[] = (float) TapRecord::whereIn(
-                'plot_id',
-                $plotIds
-            )
-            ->whereYear('tapped_at', $year)
-            ->whereMonth('tapped_at', $m)
-            ->sum('volume_kg');
-
-            // Target bulanan
-            $q = ProductionTarget::where('year', $year)
-                ->where('month', $m);
-
-            if (!$u->isAsper()) {
-                $q->where('rph', $u->rph)
-                  ->where('bkph', $u->bkph);
-            }
-
-            $targets[] = (float) $q->sum('target_kg');
-        }
-
-        // =====================================
-        // 8. MUTASI GETAH
-        // =====================================
-
+        // Total mutasi masuk dan keluar dalam satu query.
         $movementQuery = RubberMovement::query();
 
-        if (!$u->isAsper()) {
+        if (! $u->isAsper()) {
             $movementQuery->where('rph', $u->rph)
-                           ->where('bkph', $u->bkph);
+                ->where('bkph', $u->bkph);
         }
 
-        $totalIn = (clone $movementQuery)
-            ->where('direction', 'in')
-            ->sum('volume_kg');
+        $movementStats = $movementQuery
+            ->selectRaw(
+                'COALESCE(SUM(CASE WHEN direction = ? THEN volume_kg ELSE 0 END), 0) as total_in,
+                 COALESCE(SUM(CASE WHEN direction = ? THEN volume_kg ELSE 0 END), 0) as total_out',
+                ['in', 'out']
+            )
+            ->first();
 
-        $totalOut = (clone $movementQuery)
-            ->where('direction', 'out')
-            ->sum('volume_kg');
-
-        // =====================================
-        // 9. KIRIM DATA KE DASHBOARD
-        // =====================================
+        $totalIn = (float) ($movementStats->total_in ?? 0);
+        $totalOut = (float) ($movementStats->total_out ?? 0);
 
         return view('dashboard', compact(
             'plots',
@@ -186,7 +146,6 @@ class DashboardController extends Controller
             'target',
             'recent',
             'schedules',
-            'notes',
             'labels',
             'actual',
             'targets',
