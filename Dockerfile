@@ -28,4 +28,4 @@ RUN setcap CAP_NET_BIND_SERVICE=+eip /usr/local/bin/frankenphp \
     && chown -R www-data:www-data /config/caddy /data/caddy /app/storage /app/bootstrap/cache
 ENV PORT=80 APP_ENV=production APP_DEBUG=false LOG_CHANNEL=stderr QUEUE_CONNECTION=sync
 USER www-data
-CMD ["frankenphp", "run", "--config", "/etc/frankenphp/Caddyfile"]
+CMD ["sh", "-lc", "if [ \"${RUN_MIGRATIONS:-false}\" = \"true\" ]; then php artisan migrate --force || exit 1; fi; exec frankenphp run --config /etc/frankenphp/Caddyfile"]
