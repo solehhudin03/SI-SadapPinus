@@ -8,35 +8,37 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('users', function (Blueprint $t) {
-            $t->string('bkph')->default('Banjaran');
-            $t->string('rph')->nullable();
-            $t->string('wilayah')->nullable();
-        });
-        Schema::table('tapping_plots', function (Blueprint $t) {
-            $t->string('bkph')->default('Banjaran');
-            $t->string('wilayah')->default('Wilayah 1');
-        });
-        Schema::table('production_targets', function (Blueprint $t) {
-            $t->string('rph')->default('Cibeet');
-            $t->string('bkph')->default('Banjaran');
-        });
-        Schema::table('rubber_movements', function (Blueprint $t) {
-            $t->string('rph')->default('Cibeet');
-            $t->string('bkph')->default('Banjaran');
-        });
-        Schema::table('monitoring_notes', function (Blueprint $t) {
-            $t->string('rph')->default('Cibeet');
-            $t->string('bkph')->default('Banjaran');
-        });
+        if (! Schema::hasColumn('users', 'bkph')) {
+            Schema::table('users', fn (Blueprint $t) => $t->string('bkph')->default('Banjaran'));
+        }
+        if (! Schema::hasColumn('tapping_plots', 'bkph')) {
+            Schema::table('tapping_plots', fn (Blueprint $t) => $t->string('bkph')->default('Banjaran'));
+        }
+        if (! Schema::hasColumn('tapping_plots', 'wilayah')) {
+            Schema::table('tapping_plots', fn (Blueprint $t) => $t->string('wilayah')->default('Wilayah 1'));
+        }
+        if (! Schema::hasColumn('production_targets', 'rph')) {
+            Schema::table('production_targets', fn (Blueprint $t) => $t->string('rph')->default('Cibeet'));
+        }
+        if (! Schema::hasColumn('production_targets', 'bkph')) {
+            Schema::table('production_targets', fn (Blueprint $t) => $t->string('bkph')->default('Banjaran'));
+        }
+        if (! Schema::hasColumn('rubber_movements', 'rph')) {
+            Schema::table('rubber_movements', fn (Blueprint $t) => $t->string('rph')->default('Cibeet'));
+        }
+        if (! Schema::hasColumn('rubber_movements', 'bkph')) {
+            Schema::table('rubber_movements', fn (Blueprint $t) => $t->string('bkph')->default('Banjaran'));
+        }
+        if (! Schema::hasColumn('monitoring_notes', 'rph')) {
+            Schema::table('monitoring_notes', fn (Blueprint $t) => $t->string('rph')->default('Cibeet'));
+        }
+        if (! Schema::hasColumn('monitoring_notes', 'bkph')) {
+            Schema::table('monitoring_notes', fn (Blueprint $t) => $t->string('bkph')->default('Banjaran'));
+        }
     }
 
     public function down(): void
     {
-        Schema::table('monitoring_notes', fn (Blueprint $t) => $t->dropColumn(['rph', 'bkph']));
-        Schema::table('rubber_movements', fn (Blueprint $t) => $t->dropColumn(['rph', 'bkph']));
-        Schema::table('production_targets', fn (Blueprint $t) => $t->dropColumn(['rph', 'bkph']));
-        Schema::table('tapping_plots', fn (Blueprint $t) => $t->dropColumn(['bkph', 'wilayah']));
-        Schema::table('users', fn (Blueprint $t) => $t->dropColumn(['bkph', 'rph', 'wilayah']));
+        // Non-destructive: some scope columns may already exist in production.
     }
 };
