@@ -11,7 +11,6 @@ use App\Models\TapRecord;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Carbon;
 
 class DatabaseSeeder extends Seeder
 {
@@ -19,11 +18,11 @@ class DatabaseSeeder extends Seeder
     {
         /*
         |--------------------------------------------------------------------------
-        | 1. DATA AKUN PENGGUNA
+        | 1. MEMBUAT AKUN PENGGUNA
         |--------------------------------------------------------------------------
         */
 
-        User::updateOrCreate(
+        $asper = User::updateOrCreate(
             ['email' => 'asper@banjaran.local'],
             [
                 'name' => 'Hendra Gunawan',
@@ -33,11 +32,11 @@ class DatabaseSeeder extends Seeder
                 'work_area' => 'BKPH Banjaran',
                 'bkph' => 'Banjaran',
                 'rph' => null,
-                'wilayah' => null
+                'wilayah' => null,
             ]
         );
 
-        User::updateOrCreate(
+        $mandor = User::updateOrCreate(
             ['email' => 'mandor@cibeet.local'],
             [
                 'name' => 'Agus Firmansyah',
@@ -47,11 +46,11 @@ class DatabaseSeeder extends Seeder
                 'work_area' => 'RPH Cibeet',
                 'bkph' => 'Banjaran',
                 'rph' => 'Cibeet',
-                'wilayah' => null
+                'wilayah' => null,
             ]
         );
 
-        User::updateOrCreate(
+        $adminWilayah = User::updateOrCreate(
             ['email' => 'admin.wilayah@cibeet.local'],
             [
                 'name' => 'Dede Rahmat',
@@ -61,13 +60,24 @@ class DatabaseSeeder extends Seeder
                 'work_area' => 'Wilayah 1 • RPH Cibeet',
                 'bkph' => 'Banjaran',
                 'rph' => 'Cibeet',
-                'wilayah' => 'Wilayah 1'
+                'wilayah' => 'Wilayah 1',
             ]
         );
 
         /*
         |--------------------------------------------------------------------------
-        | 2. DATA PETAK SADAP
+        | 2. ID USER DINAMIS
+        |--------------------------------------------------------------------------
+        */
+
+        // Jangan menggunakan ID user manual seperti angka 2.
+        // Gunakan ID Mandor yang benar-benar tersimpan di database.
+
+        $userId = $mandor->id;
+
+        /*
+        |--------------------------------------------------------------------------
+        | 3. DATA PETAK SADAP
         |--------------------------------------------------------------------------
         */
 
@@ -83,13 +93,13 @@ class DatabaseSeeder extends Seeder
             'Dadang Kurnia',
             'Enjang Permana',
             'Tatang Sukarna',
-            'Oman Abdurahman'
+            'Oman Abdurahman',
         ];
 
         $codes = [
             '42A', '42B', '43A', '43C',
             '44A', '44B', '45A', '45B',
-            '46A', '46C', '47A', '47B'
+            '46A', '46C', '47A', '47B',
         ];
 
         foreach ($names as $i => $name) {
@@ -105,14 +115,14 @@ class DatabaseSeeder extends Seeder
                     'wilayah' => $wilayah,
                     'tree_count' => 1200 + ($i * 75),
                     'area_ha' => 8.5 + ($i * 0.4),
-                    'is_active' => true
+                    'is_active' => true,
                 ]
             );
         }
 
         /*
         |--------------------------------------------------------------------------
-        | 3. TARGET PRODUKSI DAN DATA PENYADAPAN
+        | 4. TARGET PRODUKSI DAN CATATAN PENYADAPAN
         |--------------------------------------------------------------------------
         */
 
@@ -121,20 +131,19 @@ class DatabaseSeeder extends Seeder
 
         for ($m = 1; $m <= 12; $m++) {
 
-            // Menghitung jumlah hari menggunakan Carbon
-            $daysInMonth = Carbon::create($year, $m, 1)->daysInMonth;
+            $target = 3700 + ($m * 75);
 
             ProductionTarget::updateOrCreate(
                 [
                     'year' => $year,
                     'month' => $m,
                     'rph' => 'Cibeet',
-                    'bkph' => 'Banjaran'
+                    'bkph' => 'Banjaran',
                 ],
                 [
-                    'target_kg' => 3700 + ($m * 75),
-                    'target_nps_kg' => round((3700 + ($m * 75)) * 0.6, 2),
-                    'target_ro_kg' => round((3700 + ($m * 75)) * 0.4, 2)
+                    'target_kg' => $target,
+                    'target_nps_kg' => round($target * 0.6, 2),
+                    'target_ro_kg' => round($target * 0.4, 2),
                 ]
             );
 
@@ -147,6 +156,12 @@ class DatabaseSeeder extends Seeder
                 }
 
                 if ($m <= $currentMonth) {
+
+                    $daysInMonth = cal_days_in_month(
+                        CAL_GREGORIAN,
+                        $m,
+                        $year
+                    );
 
                     $day = min(
                         5 + ($i % 5) * 2,
@@ -162,12 +177,12 @@ class DatabaseSeeder extends Seeder
                                 $m,
                                 $day
                             ),
-                            'period' => 1
+                            'period' => 1,
                         ],
                         [
-                            'user_id' => 2,
+                            'user_id' => $userId,
                             'volume_kg' => 28 + ($i * 2) + ($m % 4) * 3,
-                            'notes' => 'Data contoh'
+                            'notes' => 'Data contoh',
                         ]
                     );
 
@@ -187,12 +202,12 @@ class DatabaseSeeder extends Seeder
                                     $m,
                                     $day2
                                 ),
-                                'period' => 2
+                                'period' => 2,
                             ],
                             [
-                                'user_id' => 2,
+                                'user_id' => $userId,
                                 'volume_kg' => 30 + ($i * 2) + ($m % 3) * 4,
-                                'notes' => 'Data contoh'
+                                'notes' => 'Data contoh',
                             ]
                         );
                     }
@@ -202,7 +217,7 @@ class DatabaseSeeder extends Seeder
 
         /*
         |--------------------------------------------------------------------------
-        | 4. JADWAL PEMBAHARUAN QUARE
+        | 5. JADWAL PEMBAHARUAN QUARE
         |--------------------------------------------------------------------------
         */
 
@@ -210,26 +225,32 @@ class DatabaseSeeder extends Seeder
 
         if ($firstPlot) {
 
-            $daysInCurrentMonth = now()->daysInMonth;
-
             foreach ([3, 8, 13, 18, 23, 28] as $day) {
 
-                if ($day <= $daysInCurrentMonth) {
+                $daysInMonth = cal_days_in_month(
+                    CAL_GREGORIAN,
+                    now()->month,
+                    now()->year
+                );
+
+                if ($day <= $daysInMonth) {
+
+                    $scheduleDate = now()
+                        ->startOfMonth()
+                        ->addDays($day - 1)
+                        ->toDateString();
 
                     QuareSchedule::firstOrCreate(
                         [
                             'plot_id' => $firstPlot->id,
-                            'scheduled_at' => now()
-                                ->startOfMonth()
-                                ->setDay($day)
-                                ->toDateString(),
-                            'cycle' => $day % 2 ? 1 : 2
+                            'scheduled_at' => $scheduleDate,
+                            'cycle' => $day % 2 ? 1 : 2,
                         ],
                         [
-                            'user_id' => 2,
+                            'user_id' => $userId,
                             'status' => $day < now()->day
                                 ? 'done'
-                                : 'scheduled'
+                                : 'scheduled',
                         ]
                     );
                 }
@@ -238,46 +259,37 @@ class DatabaseSeeder extends Seeder
 
         /*
         |--------------------------------------------------------------------------
-        | 5. MUTASI GETAH MASUK
+        | 6. MUTASI GETAH
         |--------------------------------------------------------------------------
         */
 
         RubberMovement::firstOrCreate(
             [
-                'movement_date' => now()
-                    ->startOfMonth()
-                    ->toDateString(),
+                'movement_date' => now()->startOfMonth()->toDateString(),
                 'direction' => 'in',
-                'description' => 'Penerimaan TPG Cibeet'
+                'description' => 'Penerimaan TPG Cibeet',
             ],
             [
-                'user_id' => 2,
+                'user_id' => $userId,
                 'volume_kg' => 1728,
                 'rph' => 'Cibeet',
-                'bkph' => 'Banjaran'
+                'bkph' => 'Banjaran',
             ]
         );
 
-        /*
-        |--------------------------------------------------------------------------
-        | 6. MUTASI GETAH KELUAR
-        |--------------------------------------------------------------------------
-        */
-
         RubberMovement::firstOrCreate(
             [
-                'movement_date' => now()
-                    ->startOfMonth()
+                'movement_date' => now()->startOfMonth()
                     ->addDays(3)
                     ->toDateString(),
                 'direction' => 'out',
-                'description' => 'Angkut ke PGT — truk 1'
+                'description' => 'Angkut ke PGT — truk 1',
             ],
             [
-                'user_id' => 2,
+                'user_id' => $userId,
                 'volume_kg' => 1344,
                 'rph' => 'Cibeet',
-                'bkph' => 'Banjaran'
+                'bkph' => 'Banjaran',
             ]
         );
 
@@ -291,13 +303,13 @@ class DatabaseSeeder extends Seeder
             [
                 'note_date' => now()->toDateString(),
                 'position' => 'Mandor Sadap',
-                'note' => 'Periksa kelengkapan pencatatan pemulungan dan jadwal pembaharuan quare.'
+                'note' => 'Periksa kelengkapan pencatatan pemulungan dan jadwal pembaharuan quare.',
             ],
             [
-                'user_id' => 2,
+                'user_id' => $userId,
                 'signature' => 'Agus Firmansyah',
                 'rph' => 'Cibeet',
-                'bkph' => 'Banjaran'
+                'bkph' => 'Banjaran',
             ]
         );
     }
