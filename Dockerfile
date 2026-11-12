@@ -1,3 +1,4 @@
+
 FROM dunglas/frankenphp:1-php8.4-bookworm AS base
 RUN cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini" \
     && install-php-extensions pdo_mysql intl zip opcache
@@ -28,4 +29,5 @@ RUN setcap CAP_NET_BIND_SERVICE=+eip /usr/local/bin/frankenphp \
     && chown -R www-data:www-data /config/caddy /data/caddy /app/storage /app/bootstrap/cache
 ENV PORT=80 APP_ENV=production APP_DEBUG=false LOG_CHANNEL=stderr QUEUE_CONNECTION=sync
 USER www-data
-CMD ["sh", "-lc", "if [ \"${RUN_MIGRATIONS:-false}\" = \"true\" ]; then php artisan migrate --force || exit 1; fi; exec frankenphp run --config /etc/frankenphp/Caddyfile"]
+
+CMD ["sh", "-lc", "if [ \"${RUN_MIGRATIONS:-false}\" = \"true\" ]; then php artisan migrate --force || exit 1; fi; if [ \"${RUN_SEEDERS:-false}\" = \"true\" ]; then php artisan db:seed --force || exit 1; fi; exec frankenphp run --config /etc/frankenphp/Caddyfile"]
