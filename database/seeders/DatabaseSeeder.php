@@ -11,6 +11,7 @@ use App\Models\TapRecord;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Carbon;
 
 class DatabaseSeeder extends Seeder
 {
@@ -18,7 +19,7 @@ class DatabaseSeeder extends Seeder
     {
         /*
         |--------------------------------------------------------------------------
-        | 1. MEMBUAT AKUN PENGGUNA
+        | 1. DATA AKUN PENGGUNA
         |--------------------------------------------------------------------------
         */
 
@@ -64,20 +65,12 @@ class DatabaseSeeder extends Seeder
             ]
         );
 
-        /*
-        |--------------------------------------------------------------------------
-        | 2. ID USER DINAMIS
-        |--------------------------------------------------------------------------
-        */
-
-        // Jangan menggunakan ID user manual seperti angka 2.
-        // Gunakan ID Mandor yang benar-benar tersimpan di database.
-
+        // Menggunakan ID Mandor aktual, bukan ID tetap.
         $userId = $mandor->id;
 
         /*
         |--------------------------------------------------------------------------
-        | 3. DATA PETAK SADAP
+        | 2. DATA PETAK SADAP
         |--------------------------------------------------------------------------
         */
 
@@ -103,7 +96,6 @@ class DatabaseSeeder extends Seeder
         ];
 
         foreach ($names as $i => $name) {
-
             $wilayah = 'Wilayah ' . (intdiv($i, 4) + 1);
 
             TappingPlot::updateOrCreate(
@@ -122,7 +114,7 @@ class DatabaseSeeder extends Seeder
 
         /*
         |--------------------------------------------------------------------------
-        | 4. TARGET PRODUKSI DAN CATATAN PENYADAPAN
+        | 3. TARGET PRODUKSI DAN DATA PENYADAPAN
         |--------------------------------------------------------------------------
         */
 
@@ -130,6 +122,9 @@ class DatabaseSeeder extends Seeder
         $currentMonth = now()->month;
 
         for ($m = 1; $m <= 12; $m++) {
+
+            // Carbon menghitung jumlah hari tanpa ekstensi Calendar PHP.
+            $daysInMonth = Carbon::create($year, $m, 1)->daysInMonth;
 
             $target = 3700 + ($m * 75);
 
@@ -156,12 +151,6 @@ class DatabaseSeeder extends Seeder
                 }
 
                 if ($m <= $currentMonth) {
-
-                    $daysInMonth = cal_days_in_month(
-                        CAL_GREGORIAN,
-                        $m,
-                        $year
-                    );
 
                     $day = min(
                         5 + ($i % 5) * 2,
@@ -217,7 +206,7 @@ class DatabaseSeeder extends Seeder
 
         /*
         |--------------------------------------------------------------------------
-        | 5. JADWAL PEMBAHARUAN QUARE
+        | 4. JADWAL PEMBAHARUAN QUARE
         |--------------------------------------------------------------------------
         */
 
@@ -225,15 +214,11 @@ class DatabaseSeeder extends Seeder
 
         if ($firstPlot) {
 
+            $daysInCurrentMonth = now()->daysInMonth;
+
             foreach ([3, 8, 13, 18, 23, 28] as $day) {
 
-                $daysInMonth = cal_days_in_month(
-                    CAL_GREGORIAN,
-                    now()->month,
-                    now()->year
-                );
-
-                if ($day <= $daysInMonth) {
+                if ($day <= $daysInCurrentMonth) {
 
                     $scheduleDate = now()
                         ->startOfMonth()
@@ -259,7 +244,7 @@ class DatabaseSeeder extends Seeder
 
         /*
         |--------------------------------------------------------------------------
-        | 6. MUTASI GETAH
+        | 5. MUTASI GETAH MASUK
         |--------------------------------------------------------------------------
         */
 
@@ -277,9 +262,16 @@ class DatabaseSeeder extends Seeder
             ]
         );
 
+        /*
+        |--------------------------------------------------------------------------
+        | 6. MUTASI GETAH KELUAR
+        |--------------------------------------------------------------------------
+        */
+
         RubberMovement::firstOrCreate(
             [
-                'movement_date' => now()->startOfMonth()
+                'movement_date' => now()
+                    ->startOfMonth()
                     ->addDays(3)
                     ->toDateString(),
                 'direction' => 'out',
