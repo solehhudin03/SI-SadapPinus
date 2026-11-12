@@ -1,21 +1,21 @@
 <?php
 
-use Illuminate\\Database\\Migrations\\Migration;
-use Illuminate\\Database\\Schema\\Blueprint;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Support\\Facades\\Schema;
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
     public function up(): void
     {
-        // The production database may already contain some columns from an
-        // earlier partial/manual schema update. Add only columns that are missing.
+        // Add only columns that are not already present in the production schema.
         if (! Schema::hasColumn('users', 'bpkh')) {
             Schema::table('users', function (Blueprint $table) {
                 $table->string('bpkh')->nullable()->after('work_area');
             });
         }
+
         if (! Schema::hasColumn('users', 'rph')) {
             Schema::table('users', function (Blueprint $table) {
                 $table->string('rph')->nullable()->after('bpkh');
@@ -34,6 +34,7 @@ return new class extends Migration
                     $table->string('bpkh')->nullable()->after('user_id');
                 });
             }
+
             if (! Schema::hasColumn($tableName, 'rph')) {
                 Schema::table($tableName, function (Blueprint $table) {
                     $table->string('rph')->nullable()->after('bpkh');
@@ -53,6 +54,7 @@ return new class extends Migration
             'bpkh' => 'BKPH Banjaran',
             'rph' => 'Cibeet',
         ]);
+
         DB::table('monitoring_notes')->update([
             'bpkh' => 'BKPH Banjaran',
             'rph' => 'Cibeet',
@@ -61,7 +63,6 @@ return new class extends Migration
 
     public function down(): void
     {
-        // Keep this migration non-destructive: production may have had these
-        // columns before this migration was recorded.
+        // Non-destructive: retain columns that may already exist in production.
     }
 };
