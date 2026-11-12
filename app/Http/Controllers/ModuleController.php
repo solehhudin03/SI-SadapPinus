@@ -12,6 +12,7 @@ use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
+use Illuminate\Support\Carbon;
 
 class ModuleController extends Controller
 {
@@ -138,7 +139,9 @@ return $q->whereKey($u->id);
         if ($selectedTpg) {
             $plotsQuery->where('wilayah', $selectedTpg);
         }
-        $plots = $plotsQuery->with('tapRecords')->orderBy('plot_code')->get();
+        $plots = $plotsQuery
+            ->orderBy('plot_code')
+            ->get();
         $plotIds = $plots->pluck('id');
         $year = max(2020, min(2100, (int) $request->query('year', now()->year)));
         $month = max(1, min(12, (int) $request->query('month', now()->month)));
@@ -146,7 +149,7 @@ return $q->whereKey($u->id);
         if (! in_array($period, [1, 2], true)) {
             $period = 1;
         }
-        $daysInMonth = cal_days_in_month(CAL_GREGORIAN, $month, $year);
+        $daysInMonth = Carbon::create($year, $month, 1)->daysInMonth;
         $startDay = $period === 1 ? 1 : 16;
         $endDay = $period === 1 ? min(15, $daysInMonth) : $daysInMonth;
         $days = range($startDay, $endDay);
@@ -175,37 +178,69 @@ return $q->whereKey($u->id);
         $monthlyTargetNps = [];
         $monthlyTargetRo = [];
         $monthlyTargetRows = $targets->keyBy('month');
+
+        // Ambil realisasi 12 bulan dalam SATU query, bukan 12 query terpisah.
+        $actualRows = TapRecord::query()
+            ->whereIn('plot_id', $plotIds)
+            ->whereBetween('tapped_at', [
+                sprintf('%04d-01-01', $year),
+                sprintf('%04d-12-31', $year),
+            ])
+            ->selectRaw('MONTH(tapped_at) AS month_number')
+            ->selectRaw('SUM(volume_kg) AS total_volume')
+            ->groupByRaw('MONTH(tapped_at)')
+            ->pluck('total_volume', 'month_number');
+
         for ($m = 1; $m <= 12; $m++) {
             $monthlyTarget[] = (float) $targets->where('month', $m)->sum('target_kg');
             $monthlyTargetNps[] = (float) $targets->where('month', $m)->sum('target_nps_kg');
             $monthlyTargetRo[] = (float) $targets->where('month', $m)->sum('target_ro_kg');
-            $monthlyActual[] = (float) TapRecord::whereIn('plot_id', $plotIds)->whereYear('tapped_at', $year)->whereMonth('tapped_at', $m)->sum('volume_kg');
+            $monthlyActual[] = (float) ($actualRows[$m] ?? 0);
         }
         $movementIn = RubberMovement::where('direction', 'in')->whereYear('movement_date', $year)->whereMonth('movement_date', $month)->when(! $u->isAsper(), fn ($q) => $q->where('rph', $u->rph)->where('bkph', $u->bkph))->sum('volume_kg');
         $movementOut = RubberMovement::where('direction', 'out')->whereYear('movement_date', $year)->whereMonth('movement_date', $month)->when(! $u->isAsper(), fn ($q) => $q->where('rph', $u->rph)->where('bkph', $u->bkph))->sum('volume_kg');
         $stockOpening = (float) RubberMovement::whereDate('movement_date', '<', $monthStart)->when(! $u->isAsper(), fn ($q) => $q->where('rph', $u->rph)->where('bkph', $u->bkph))->selectRaw("COALESCE(SUM(CASE WHEN direction='in' THEN volume_kg ELSE -volume_kg END),0) as balance")->value('balance');
-        $matrixTotals = [];
-        foreach ($days as $day) {
-            $date = sprintf('%04d-%02d-%02d', $year, $month, $day);
-            $matrixTotals[$day] = (float) $matrixRecords->filter(fn ($r) => $r->tapped_at->format('Y-m-d') === $date)->sum('volume_kg');
+        // Bentuk peta data sekali agar matriks tidak memfilter seluruh koleksi
+        // berulang kali untuk setiap petak dan setiap tanggal.
+        $recordMap = [];
+        $matrixTotals = array_fill_keys($days, 0.0);
+
+        foreach ($matrixRecords as $record) {
+            $date = $record->tapped_at->format('Y-m-d');
+            $volume = (float) $record->volume_kg;
+
+            $recordMap[$record->plot_id][$date] =
+                ($recordMap[$record->plot_id][$date] ?? 0) + $volume;
+            $dayNumber = (int) $record->tapped_at->format('j');
+            if (array_key_exists($dayNumber, $matrixTotals)) {
+                $matrixTotals[$dayNumber] += $volume;
+            }
         }
-        $plotMatrix = $plots->map(function ($plot) use ($matrixRecords, $days, $year, $month) {
+
+        $plotMatrix = $plots->map(function ($plot) use ($recordMap, $days, $year, $month) {
             $cells = [];
             foreach ($days as $day) {
                 $date = sprintf('%04d-%02d-%02d', $year, $month, $day);
-                $cells[$day] = (float) $matrixRecords->filter(fn ($r) => $r->plot_id === $plot->id && $r->tapped_at->format('Y-m-d') === $date)->sum('volume_kg');
+                $cells[$day] = (float) ($recordMap[$plot->id][$date] ?? 0);
             }
             $plot->matrix_cells = $cells;
             $plot->matrix_total = array_sum($cells);
 
             return $plot;
         });
+
         $calendarDays = range(1, $daysInMonth);
-        $scheduleMatrix = $plots->map(function ($plot) use ($schedules, $calendarDays, $year, $month) {
+        $scheduleMap = [];
+        foreach ($schedules as $schedule) {
+            $date = $schedule->scheduled_at->format('Y-m-d');
+            $scheduleMap[$schedule->plot_id][$date] = $schedule;
+        }
+
+        $scheduleMatrix = $plots->map(function ($plot) use ($scheduleMap, $calendarDays, $year, $month) {
             $cells = [];
             foreach ($calendarDays as $day) {
                 $date = sprintf('%04d-%02d-%02d', $year, $month, $day);
-                $cells[$day] = $schedules->first(fn ($s) => $s->plot_id === $plot->id && $s->scheduled_at->format('Y-m-d') === $date);
+                $cells[$day] = $scheduleMap[$plot->id][$date] ?? null;
             }
             $plot->schedule_cells = $cells;
 
