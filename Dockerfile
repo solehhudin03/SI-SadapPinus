@@ -31,4 +31,7 @@ RUN setcap CAP_NET_BIND_SERVICE=+eip /usr/local/bin/frankenphp \
 ENV PORT=80 APP_ENV=production APP_DEBUG=false LOG_CHANNEL=stderr QUEUE_CONNECTION=sync
 USER www-data
 
-CMD ["sh", "-lc", "if [ \"${RUN_MIGRATIONS:-false}\" = \"true\" ]; then php artisan migrate --force || exit 1; fi; if [ \"${RUN_SEEDERS:-false}\" = \"true\" ]; then php artisan db:seed --force || exit 1; fi; exec frankenphp run --config /etc/frankenphp/Caddyfile"]
+# Do not run migrations or seeders during container startup.
+# Vercel may start a fresh container for incoming requests; startup must remain fast
+# and must never write sample data to the production database.
+CMD ["frankenphp", "run", "--config", "/etc/frankenphp/Caddyfile"]
